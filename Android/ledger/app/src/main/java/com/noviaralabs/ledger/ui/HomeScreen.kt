@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +63,7 @@ fun HomeScreen(state: UiState, vm: LedgerViewModel) {
     var txnId by remember { mutableStateOf<Long?>(null) }
     var bankId by remember { mutableStateOf<Long?>(null) }
     var cardId by remember { mutableStateOf<Long?>(null) }
+    var confirmLogout by remember { mutableStateOf(false) }
 
     val selectedTxn = d?.transactions?.find { it.transactionId == txnId }
         ?: state.cardDetail?.transactions?.find { it.transactionId == txnId }
@@ -88,7 +91,7 @@ fun HomeScreen(state: UiState, vm: LedgerViewModel) {
 
     Box(Modifier.fillMaxSize().background(Cream)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
-            item { Header(d?.user, state.lastUpdated, state.loading) { vm.refresh() } }
+            item { Header(d?.user, state.lastUpdated, state.loading, onRefresh = { vm.refresh() }, onLogout = { confirmLogout = true }) }
 
             item { SectionTitle("Banks") }
             if (d == null || d.banks.isEmpty()) {
@@ -147,10 +150,31 @@ fun HomeScreen(state: UiState, vm: LedgerViewModel) {
 
     if (selectedTxn != null) TxnSheet(selectedTxn, state, vm) { txnId = null }
     if (selectedBank != null) BankDialog(selectedBank, state.loading, vm) { bankId = null }
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            containerColor = WarmWhite,
+            title = { Text("Log out?") },
+            text = { Text("You can log in again with another mobile number.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmLogout = false
+                    vm.logout()
+                }) { Text("Log out") }
+            },
+            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancel") } }
+        )
+    }
 }
 
 @Composable
-private fun Header(user: User?, lastUpdated: Long?, loading: Boolean, onRefresh: () -> Unit) {
+private fun Header(
+    user: User?,
+    lastUpdated: Long?,
+    loading: Boolean,
+    onRefresh: () -> Unit,
+    onLogout: () -> Unit
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -174,6 +198,7 @@ private fun Header(user: User?, lastUpdated: Long?, loading: Boolean, onRefresh:
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Sand)
             else Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Cream)
         }
+        TextButton(onClick = onLogout) { Text("Log out", color = Sand) }
     }
 }
 
