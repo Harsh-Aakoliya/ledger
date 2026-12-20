@@ -40,11 +40,6 @@ public class LedgerService {
         return banks.findAll().stream().map(b -> new BankDto(b.getId(), b.getName())).toList();
     }
 
-    @Transactional(readOnly = true)
-    public List<CategoryDto> allCategories() {
-        return categories.findAll().stream().map(c -> new CategoryDto(c.getId(), c.getName())).toList();
-    }
-
     // ---------- dashboard ----------
     @Transactional(readOnly = true)
     public DashboardDto dashboard(Long userId) {
@@ -106,6 +101,50 @@ public class LedgerService {
         return dashboard(userId);
     }
 
+    // ---------- categories ----------
+    @Transactional(readOnly = true)
+    public List<CategoryDto> userCategories(Long userId) {
+        ensureUser(userId);
+        return categories.findByUserIdOrderByNameAsc(userId).stream().map(this::toCategoryDto).toList();
+    }
+
+    @Transactional
+    public List<CategoryDto> addCategory(Long userId, CategoryRequest r) {
+        ensureUser(userId);
+        String name = cleanCategory(r.category());
+        if (categories.existsByUserIdAndNameIgnoreCase(userId, name)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Category already exists");
+        }
+        TransactionCategory category = new TransactionCategory();
+        category.setUserId(userId);
+        category.setName(name);
+        categories.save(category);
+        return userCategories(userId);
+    }
+
+    @Transactional
+    public List<CategoryDto> updateCategory(Long userId, Long categoryId, CategoryRequest r) {
+        TransactionCategory category = ownCategory(userId, categoryId);
+        String name = cleanCategory(r.category());
+        if (categories.existsByUserIdAndNameIgnoreCaseAndIdNot(userId, name, categoryId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Category already exists");
+        }
+        category.setName(name);
+        categories.save(category);
+        return userCategories(userId);
+    }
+
+    @Transactional
+    public List<CategoryDto> deleteCategory(Long userId, Long categoryId) {
+        TransactionCategory category = ownCategory(userId, categoryId);
+        if (transactions.existsByCategory_Id(categoryId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Category is used by transactions and cannot be deleted");
+        }
+        categories.delete(category);
+        return userCategories(userId);
+    }
+
     // ---------- transactions ----------
     @Transactional
     public DashboardDto addTransaction(Long userId, TransactionRequest r) {
@@ -135,7 +174,7 @@ public class LedgerService {
         BankUser bu = ownBank(userId, r.bankUserId());
         boolean sameBank = t.getBankUser() != null && t.getBankUser().getId().equals(bu.getId());
         if (!bu.isActive() && !sameBank) throw bad("Bank is not active");
-        TransactionCategory c = categories.findById(r.categoryId()).orElseThrow(() -> bad("Category not found"));
+        TransactionCategory c = ownCategory(userId, r.categoryId());
         t.setBankUser(bu);
         t.setType(r.type());
         t.setAmount(scale(r.amount()));
@@ -152,6 +191,10 @@ public class LedgerService {
                 t.getTransactionDate(), t.getCreatedAt(), t.getUpdatedAt());
     }
 
+    private CategoryDto toCategoryDto(TransactionCategory c) {
+        return new CategoryDto(c.getId(), c.getName());
+    }
+
     private void ensureUser(Long userId) {
         if (!users.existsById(userId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
     }
@@ -161,9 +204,20 @@ public class LedgerService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bank not found"));
     }
 
+    private TransactionCategory ownCategory(Long userId, Long categoryId) {
+        return categories.findByIdAndUserId(categoryId, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found"));
+    }
+
     private Transaction ownTransaction(Long userId, Long id) {
         return transactions.findOwned(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found"));
+    }
+
+    private static String cleanCategory(String name) {
+        String cleaned = name == null ? "" : name.trim();
+        if (cleaned.isEmpty()) throw bad("Category name is required");
+        return cleaned;
     }
 
     private static BigDecimal scale(BigDecimal v) { return v.setScale(2, RoundingMode.HALF_UP); }

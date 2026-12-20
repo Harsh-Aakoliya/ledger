@@ -15,4 +15,6 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     @Query("select t from Transaction t where t.id = :id and t.bankUser.userId = :userId")
     Optional<Transaction> findOwned(@Param("id") Long id, @Param("userId") Long userId);
+
+    boolean existsByCategory_Id(Long categoryId);
 }

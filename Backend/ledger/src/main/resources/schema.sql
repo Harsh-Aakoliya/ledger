@@ -1,13 +1,9 @@
--- Run once in the NeonDB SQL editor. Banks and categories are seeded by you.
+-- Run once in the NeonDB SQL editor. Banks are seeded by you.
+-- Categories are created by each user from the app.
 
 CREATE TABLE banks (
     bank_id    BIGSERIAL PRIMARY KEY,
     bank_name  VARCHAR(100) NOT NULL UNIQUE
-);
-
-CREATE TABLE transaction_categories (
-    category_id BIGSERIAL PRIMARY KEY,
-    category    VARCHAR(50) NOT NULL UNIQUE
 );
 
 CREATE TABLE users (
@@ -17,6 +13,16 @@ CREATE TABLE users (
     registered_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE transaction_categories (
+    category_id BIGSERIAL PRIMARY KEY,
+    user_id     BIGINT NOT NULL REFERENCES users(user_id),
+    category    VARCHAR(50) NOT NULL
+);
+
+CREATE UNIQUE INDEX uq_transaction_categories_user_name
+    ON transaction_categories (user_id, lower(category));
+CREATE INDEX idx_transaction_categories_user ON transaction_categories (user_id);
 
 CREATE TABLE bank_users (
     bank_user_id     BIGSERIAL PRIMARY KEY,
@@ -46,4 +52,3 @@ CREATE INDEX idx_bank_users_user ON bank_users(user_id);
 
 -- Example seed (edit as you like):
 -- INSERT INTO banks (bank_name) VALUES ('HDFC Bank'), ('SBI'), ('ICICI Bank'), ('Axis Bank');
--- INSERT INTO transaction_categories (category) VALUES ('Shopping'), ('Travelling'), ('Bills'), ('Food'), ('Salary'), ('Other');

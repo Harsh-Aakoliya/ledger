@@ -14,7 +14,4 @@ public class CatalogController {
 
     @GetMapping("/banks")
     public List<BankDto> banks() { return service.allBanks(); }
-
-    @GetMapping("/categories")
-    public List<CategoryDto> categories() { return service.allCategories(); }
 }

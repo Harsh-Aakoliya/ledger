@@ -16,6 +16,8 @@ public final class Requests {
 
     public record UpdateBankRequest(@NotNull BigDecimal openingBalance) { }
 
+    public record CategoryRequest(@NotBlank @Size(max = 50) String category) { }
+
     public record TransactionRequest(
             @NotNull Long bankUserId,
             @NotNull TransactionType type,
