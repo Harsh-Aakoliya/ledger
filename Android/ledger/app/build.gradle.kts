@@ -9,7 +9,6 @@ val env = Properties().apply {
     if (envFile.exists()) {
         envFile.inputStream().use { load(it) }
     }
-    System.out.println(envFile);
 }
 android {
     namespace = "com.noviaralabs.ledger"

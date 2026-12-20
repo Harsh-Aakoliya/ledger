@@ -22,4 +22,14 @@ public final class Responses {
                                  LocalDate transactionDate, Instant createdAt, Instant updatedAt) { }
 
     public record DashboardDto(UserDto user, List<UserBankDto> banks, List<TransactionDto> transactions) { }
+
+    public record CardSummaryDto(Long cardId, String card, List<CategoryDto> categories,
+                                 BigDecimal credit, BigDecimal debit, BigDecimal net, int transactionCount) { }
+
+    public record CardCategoryBreakdownDto(Long categoryId, String category, BigDecimal credit, BigDecimal debit,
+                                           BigDecimal net, int transactionCount) { }
+
+    public record CardDetailDto(Long cardId, String card, List<CategoryDto> categories,
+                                BigDecimal credit, BigDecimal debit, BigDecimal net, int transactionCount,
+                                List<CardCategoryBreakdownDto> breakdown, List<TransactionDto> transactions) { }
 }

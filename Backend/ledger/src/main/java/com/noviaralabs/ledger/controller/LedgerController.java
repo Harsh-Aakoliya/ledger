@@ -1,11 +1,15 @@
 package com.noviaralabs.ledger.controller;
 
 import com.noviaralabs.ledger.dto.Requests.*;
+import com.noviaralabs.ledger.dto.Responses.CardDetailDto;
+import com.noviaralabs.ledger.dto.Responses.CardSummaryDto;
 import com.noviaralabs.ledger.dto.Responses.CategoryDto;
 import com.noviaralabs.ledger.dto.Responses.DashboardDto;
 import com.noviaralabs.ledger.service.LedgerService;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -55,6 +59,37 @@ public class LedgerController {
     @DeleteMapping("/categories/{categoryId}")
     public List<CategoryDto> deleteCategory(@PathVariable Long userId, @PathVariable Long categoryId) {
         return service.deleteCategory(userId, categoryId);
+    }
+
+    // ----- cards -----
+    @GetMapping("/cards")
+    public List<CardSummaryDto> cards(@PathVariable Long userId,
+                                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return service.userCards(userId, from, to);
+    }
+
+    @GetMapping("/cards/{cardId}")
+    public CardDetailDto card(@PathVariable Long userId, @PathVariable Long cardId,
+                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return service.cardDetail(userId, cardId, from, to);
+    }
+
+    @PostMapping("/cards")
+    public List<CardSummaryDto> addCard(@PathVariable Long userId, @Valid @RequestBody CardRequest r) {
+        return service.addCard(userId, r);
+    }
+
+    @PutMapping("/cards/{cardId}")
+    public List<CardSummaryDto> updateCard(@PathVariable Long userId, @PathVariable Long cardId,
+                                           @Valid @RequestBody CardRequest r) {
+        return service.updateCard(userId, cardId, r);
+    }
+
+    @DeleteMapping("/cards/{cardId}")
+    public List<CardSummaryDto> deleteCard(@PathVariable Long userId, @PathVariable Long cardId) {
+        return service.deleteCard(userId, cardId);
     }
 
     // ----- transactions -----

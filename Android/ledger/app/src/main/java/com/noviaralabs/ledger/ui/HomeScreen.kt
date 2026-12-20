@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.noviaralabs.ledger.data.CardSummary
 import com.noviaralabs.ledger.data.Txn
 import com.noviaralabs.ledger.data.User
 import com.noviaralabs.ledger.data.UserBank
@@ -59,9 +60,31 @@ fun HomeScreen(state: UiState, vm: LedgerViewModel) {
     var showAdd by remember { mutableStateOf(false) }
     var txnId by remember { mutableStateOf<Long?>(null) }
     var bankId by remember { mutableStateOf<Long?>(null) }
+    var cardId by remember { mutableStateOf<Long?>(null) }
 
     val selectedTxn = d?.transactions?.find { it.transactionId == txnId }
+        ?: state.cardDetail?.transactions?.find { it.transactionId == txnId }
     val selectedBank = d?.banks?.find { it.bankUserId == bankId }
+
+    if (showAdd && d != null) {
+        AddScreen(state, vm) { showAdd = false }
+        return
+    }
+
+    if (cardId != null) {
+        CardDetailScreen(
+            cardId = cardId!!,
+            state = state,
+            vm = vm,
+            onBack = {
+                cardId = null
+                vm.clearCardDetail()
+            },
+            onTxn = { txnId = it.transactionId }
+        )
+        if (selectedTxn != null) TxnSheet(selectedTxn, state, vm) { txnId = null }
+        return
+    }
 
     Box(Modifier.fillMaxSize().background(Cream)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
@@ -77,6 +100,30 @@ fun HomeScreen(state: UiState, vm: LedgerViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(d.banks, key = { it.bankUserId }) { b -> BankCard(b) { bankId = b.bankUserId } }
+                    }
+                }
+            }
+
+            item { SectionTitle("Cards") }
+            item {
+                Text(
+                    "This month",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp, bottom = 8.dp)
+                )
+            }
+            if (state.cards.isEmpty()) {
+                item { EmptyText("No cards yet. Tap + and open Cards to group categories.") }
+            } else {
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(state.cards, key = { it.cardId }) { card ->
+                            InsightCard(card) { cardId = card.cardId }
+                        }
                     }
                 }
             }
@@ -98,7 +145,6 @@ fun HomeScreen(state: UiState, vm: LedgerViewModel) {
         ) { Icon(Icons.Default.Add, contentDescription = "Add") }
     }
 
-    if (showAdd && d != null) AddSheet(state, vm) { showAdd = false }
     if (selectedTxn != null) TxnSheet(selectedTxn, state, vm) { txnId = null }
     if (selectedBank != null) BankDialog(selectedBank, state.loading, vm) { bankId = null }
 }
@@ -144,6 +190,36 @@ private fun SectionTitle(text: String) {
 @Composable
 private fun EmptyText(text: String) {
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+}
+
+@Composable
+private fun InsightCard(card: CardSummary, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Card(
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = WarmWhite),
+        modifier = Modifier.width(190.dp).clip(shape).clickable(onClick = onClick)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(card.card, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                rupees(card.net),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (card.net >= 0) CreditGreen else DebitRed
+            )
+            Spacer(Modifier.height(8.dp))
+            Text("Credit ${rupees(card.credit)}", style = MaterialTheme.typography.bodySmall, color = CreditGreen)
+            Text("Debit ${rupees(card.debit)}", style = MaterialTheme.typography.bodySmall, color = DebitRed)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "${card.categories.size} categories",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }
 
 @Composable

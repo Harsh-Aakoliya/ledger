@@ -12,9 +12,13 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** All mutations return the fresh dashboard so the app can simply replace its state. */
 @Service
@@ -22,14 +26,16 @@ public class LedgerService {
     private final UserRepository users;
     private final BankRepository banks;
     private final CategoryRepository categories;
+    private final CardRepository cards;
     private final BankUserRepository bankUsers;
     private final TransactionRepository transactions;
 
     public LedgerService(UserRepository users, BankRepository banks, CategoryRepository categories,
-                         BankUserRepository bankUsers, TransactionRepository transactions) {
+                         CardRepository cards, BankUserRepository bankUsers, TransactionRepository transactions) {
         this.users = users;
         this.banks = banks;
         this.categories = categories;
+        this.cards = cards;
         this.bankUsers = bankUsers;
         this.transactions = transactions;
     }
@@ -145,6 +151,82 @@ public class LedgerService {
         return userCategories(userId);
     }
 
+    // ---------- cards ----------
+    @Transactional(readOnly = true)
+    public List<CardSummaryDto> userCards(Long userId, LocalDate from, LocalDate to) {
+        ensureUser(userId);
+        List<Transaction> txns = transactionsInRange(userId, from, to);
+        return cards.findByUserIdWithCategories(userId).stream()
+                .map(card -> toCardSummary(card, txns))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CardDetailDto cardDetail(Long userId, Long cardId, LocalDate from, LocalDate to) {
+        UserCard card = ownCard(userId, cardId);
+        List<Transaction> txns = transactionsInRange(userId, from, to).stream()
+                .filter(t -> ownsCategory(card, t.getCategory().getId()))
+                .toList();
+
+        Map<Long, Totals> byCategory = new HashMap<>();
+        for (TransactionCategory category : card.getCategories()) {
+            byCategory.put(category.getId(), new Totals());
+        }
+        Totals cardTotals = new Totals();
+        for (Transaction t : txns) {
+            Totals categoryTotals = byCategory.get(t.getCategory().getId());
+            if (categoryTotals != null) categoryTotals.add(t);
+            cardTotals.add(t);
+        }
+
+        List<CardCategoryBreakdownDto> breakdown = card.getCategories().stream()
+                .sorted(Comparator.comparing(TransactionCategory::getName, String.CASE_INSENSITIVE_ORDER))
+                .map(category -> {
+                    Totals totals = byCategory.getOrDefault(category.getId(), new Totals());
+                    return new CardCategoryBreakdownDto(category.getId(), category.getName(),
+                            totals.credit, totals.debit, totals.net(), totals.count);
+                })
+                .toList();
+
+        return new CardDetailDto(card.getId(), card.getName(), categoryDtos(card),
+                cardTotals.credit, cardTotals.debit, cardTotals.net(), cardTotals.count,
+                breakdown, txns.stream().map(this::toDto).toList());
+    }
+
+    @Transactional
+    public List<CardSummaryDto> addCard(Long userId, CardRequest r) {
+        ensureUser(userId);
+        String name = cleanCard(r.card());
+        if (cards.existsByUserIdAndNameIgnoreCase(userId, name)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Card already exists");
+        }
+        UserCard card = new UserCard();
+        card.setUserId(userId);
+        card.setName(name);
+        card.setCategories(resolveCategories(userId, r.categoryIds()));
+        cards.save(card);
+        return userCards(userId, null, null);
+    }
+
+    @Transactional
+    public List<CardSummaryDto> updateCard(Long userId, Long cardId, CardRequest r) {
+        UserCard card = ownCard(userId, cardId);
+        String name = cleanCard(r.card());
+        if (cards.existsByUserIdAndNameIgnoreCaseAndIdNot(userId, name, cardId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Card already exists");
+        }
+        card.setName(name);
+        card.setCategories(resolveCategories(userId, r.categoryIds()));
+        cards.save(card);
+        return userCards(userId, null, null);
+    }
+
+    @Transactional
+    public List<CardSummaryDto> deleteCard(Long userId, Long cardId) {
+        cards.delete(ownCard(userId, cardId));
+        return userCards(userId, null, null);
+    }
+
     // ---------- transactions ----------
     @Transactional
     public DashboardDto addTransaction(Long userId, TransactionRequest r) {
@@ -195,6 +277,46 @@ public class LedgerService {
         return new CategoryDto(c.getId(), c.getName());
     }
 
+    private CardSummaryDto toCardSummary(UserCard card, List<Transaction> txns) {
+        Totals totals = new Totals();
+        for (Transaction t : txns) {
+            if (ownsCategory(card, t.getCategory().getId())) totals.add(t);
+        }
+        return new CardSummaryDto(card.getId(), card.getName(), categoryDtos(card),
+                totals.credit, totals.debit, totals.net(), totals.count);
+    }
+
+    private List<CategoryDto> categoryDtos(UserCard card) {
+        return card.getCategories().stream()
+                .sorted(Comparator.comparing(TransactionCategory::getName, String.CASE_INSENSITIVE_ORDER))
+                .map(this::toCategoryDto)
+                .toList();
+    }
+
+    private List<Transaction> transactionsInRange(Long userId, LocalDate from, LocalDate to) {
+        return transactions.findAllByUser(userId).stream()
+                .filter(t -> from == null || !t.getTransactionDate().isBefore(from))
+                .filter(t -> to == null || !t.getTransactionDate().isAfter(to))
+                .toList();
+    }
+
+    private Set<TransactionCategory> resolveCategories(Long userId, List<Long> categoryIds) {
+        Set<Long> unique = new LinkedHashSet<>(categoryIds);
+        if (unique.isEmpty()) throw bad("Add at least one category");
+        Set<TransactionCategory> resolved = new LinkedHashSet<>();
+        for (Long categoryId : unique) resolved.add(ownCategory(userId, categoryId));
+        return resolved;
+    }
+
+    private boolean ownsCategory(UserCard card, Long categoryId) {
+        return card.getCategories().stream().anyMatch(c -> c.getId().equals(categoryId));
+    }
+
+    private UserCard ownCard(Long userId, Long cardId) {
+        return cards.findByIdAndUserIdWithCategories(cardId, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Card not found"));
+    }
+
     private void ensureUser(Long userId) {
         if (!users.existsById(userId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
     }
@@ -218,6 +340,26 @@ public class LedgerService {
         String cleaned = name == null ? "" : name.trim();
         if (cleaned.isEmpty()) throw bad("Category name is required");
         return cleaned;
+    }
+
+    private static String cleanCard(String name) {
+        String cleaned = name == null ? "" : name.trim();
+        if (cleaned.isEmpty()) throw bad("Card name is required");
+        return cleaned;
+    }
+
+    private static final class Totals {
+        private BigDecimal credit = BigDecimal.ZERO.setScale(2);
+        private BigDecimal debit = BigDecimal.ZERO.setScale(2);
+        private int count;
+
+        private void add(Transaction t) {
+            if (t.getType() == TransactionType.CREDIT) credit = credit.add(t.getAmount());
+            else debit = debit.add(t.getAmount());
+            count++;
+        }
+
+        private BigDecimal net() { return credit.subtract(debit); }
     }
 
     private static BigDecimal scale(BigDecimal v) { return v.setScale(2, RoundingMode.HALF_UP); }

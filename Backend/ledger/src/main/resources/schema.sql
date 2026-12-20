@@ -50,5 +50,25 @@ CREATE TABLE transactions (
 CREATE INDEX idx_transactions_bank_user ON transactions(bank_user_id);
 CREATE INDEX idx_bank_users_user ON bank_users(user_id);
 
+-- Cards group categories for visualisation. The same category can sit on more than one card.
+CREATE TABLE cards (
+    card_id     BIGSERIAL PRIMARY KEY,
+    user_id     BIGINT NOT NULL REFERENCES users(user_id),
+    card_name   VARCHAR(50) NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX uq_cards_user_name ON cards (user_id, lower(card_name));
+CREATE INDEX idx_cards_user ON cards (user_id);
+
+CREATE TABLE card_categories (
+    card_id     BIGINT NOT NULL REFERENCES cards(card_id) ON DELETE CASCADE,
+    category_id BIGINT NOT NULL REFERENCES transaction_categories(category_id) ON DELETE CASCADE,
+    PRIMARY KEY (card_id, category_id)
+);
+
+CREATE INDEX idx_card_categories_category ON card_categories (category_id);
+
 -- Example seed (edit as you like):
 -- INSERT INTO banks (bank_name) VALUES ('HDFC Bank'), ('SBI'), ('ICICI Bank'), ('Axis Bank');

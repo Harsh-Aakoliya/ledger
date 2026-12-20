@@ -2,3 +2,14 @@
 .env
 .env.*
 !.env.example
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+*.iml
+
+# Signing keys
+*.jks
+*.keystore

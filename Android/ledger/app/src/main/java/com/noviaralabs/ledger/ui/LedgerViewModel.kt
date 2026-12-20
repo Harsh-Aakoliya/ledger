@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import retrofit2.HttpException
 import java.io.IOException
+import java.time.LocalDate
 
 data class UiState(
     val loggedIn: Boolean = false,
@@ -21,7 +22,9 @@ data class UiState(
     val dashboard: Dashboard? = null,
     val lastUpdated: Long? = null,
     val banks: List<Bank> = emptyList(),
-    val categories: List<Category> = emptyList()
+    val categories: List<Category> = emptyList(),
+    val cards: List<CardSummary> = emptyList(),
+    val cardDetail: CardDetail? = null
 )
 
 class LedgerViewModel(app: Application) : AndroidViewModel(app) {
@@ -87,12 +90,74 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteTxn(id: Long, onDone: () -> Unit) = mutate(onDone) { uid -> api.deleteTxn(uid, id) }
 
+    fun addCategory(name: String, onDone: () -> Unit) = mutateCategories(onDone) { uid ->
+        api.addCategory(uid, CategoryRequest(name.trim()))
+    }
+
+    fun updateCategory(id: Long, name: String, onDone: () -> Unit) = mutateCategories(onDone) { uid ->
+        api.updateCategory(uid, id, CategoryRequest(name.trim()))
+    }
+
+    fun deleteCategory(id: Long, onDone: () -> Unit) = mutateCategories(onDone) { uid ->
+        api.deleteCategory(uid, id)
+    }
+
+    fun addCard(name: String, categoryIds: List<Long>, onDone: () -> Unit) = mutateCards(onDone) { uid ->
+        api.addCard(uid, CardRequest(name.trim(), categoryIds))
+    }
+
+    fun updateCard(id: Long, name: String, categoryIds: List<Long>, onDone: () -> Unit) = mutateCards(onDone) { uid ->
+        api.updateCard(uid, id, CardRequest(name.trim(), categoryIds))
+    }
+
+    fun deleteCard(id: Long, onDone: () -> Unit) = mutateCards(onDone) { uid ->
+        api.deleteCard(uid, id)
+    }
+
+    fun loadCardDetail(cardId: Long, thisMonth: Boolean) {
+        val id = requireUser() ?: return
+        launchCall {
+            val range = if (thisMonth) monthRange() else null to null
+            val detail = api.cardDetail(id, cardId, range.first, range.second)
+            _state.update { it.copy(cardDetail = detail) }
+        }
+    }
+
+    fun clearCardDetail() = _state.update { it.copy(cardDetail = null) }
+
     // ---------- helpers ----------
     private fun mutate(onDone: () -> Unit, call: suspend (Long) -> Dashboard) {
         val id = requireUser() ?: return
         launchCall(onOk = onDone) {
             val d = call(id)
-            _state.update { it.copy(dashboard = d, lastUpdated = System.currentTimeMillis()) }
+            val cards = api.cards(id, monthRange().first, monthRange().second)
+            _state.update { it.copy(dashboard = d, cards = cards, lastUpdated = System.currentTimeMillis()) }
+        }
+    }
+
+    private fun mutateCategories(onDone: () -> Unit, call: suspend (Long) -> List<Category>) {
+        val id = requireUser() ?: return
+        launchCall(onOk = onDone) {
+            val cats = call(id)
+            val dashboard = api.dashboard(id)
+            val cards = api.cards(id, monthRange().first, monthRange().second)
+            _state.update {
+                it.copy(
+                    categories = cats,
+                    dashboard = dashboard,
+                    cards = cards,
+                    lastUpdated = System.currentTimeMillis()
+                )
+            }
+        }
+    }
+
+    private fun mutateCards(onDone: () -> Unit, call: suspend (Long) -> List<CardSummary>) {
+        val id = requireUser() ?: return
+        launchCall(onOk = onDone) {
+            call(id)
+            val cards = api.cards(id, monthRange().first, monthRange().second)
+            _state.update { it.copy(cards = cards, lastUpdated = System.currentTimeMillis()) }
         }
     }
 
@@ -105,10 +170,22 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadAll(userId: Long) {
         val d = api.dashboard(userId)
         val banks = api.banks()
-        val cats = api.categories()
+        val cats = api.categories(userId)
+        val cards = api.cards(userId, monthRange().first, monthRange().second)
         _state.update {
-            it.copy(dashboard = d, banks = banks, categories = cats, lastUpdated = System.currentTimeMillis())
+            it.copy(
+                dashboard = d,
+                banks = banks,
+                categories = cats,
+                cards = cards,
+                lastUpdated = System.currentTimeMillis()
+            )
         }
+    }
+
+    private fun monthRange(): Pair<String, String> {
+        val today = LocalDate.now()
+        return today.withDayOfMonth(1).toString() to today.toString()
     }
 
     /** Session expiry check (1 day). Logs out and returns null if expired. */

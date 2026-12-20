@@ -1,20 +1,26 @@
 package com.noviaralabs.ledger.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
@@ -26,33 +32,41 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.noviaralabs.ledger.data.Bank
+import com.noviaralabs.ledger.data.CardSummary
 import com.noviaralabs.ledger.data.Category
 import com.noviaralabs.ledger.data.Txn
 import com.noviaralabs.ledger.data.TxnRequest
 import com.noviaralabs.ledger.data.UserBank
 import com.noviaralabs.ledger.ui.theme.Charcoal
+import com.noviaralabs.ledger.ui.theme.Cream
 import com.noviaralabs.ledger.ui.theme.CreditGreen
 import com.noviaralabs.ledger.ui.theme.DebitRed
 import com.noviaralabs.ledger.ui.theme.Sand
@@ -62,42 +76,84 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-// ---------------------------------------------------------------- add sheet (Transactions | Banks)
+// ---------------------------------------------------------------- add screen (Transactions | Banks | Categories)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddSheet(state: UiState, vm: LedgerViewModel, onDismiss: () -> Unit) {
+fun AddScreen(state: UiState, vm: LedgerViewModel, onBack: () -> Unit) {
     val d = state.dashboard ?: return
-    var tab by remember { mutableIntStateOf(0) }
+    val tabs = listOf("Transactions", "Banks", "Categories", "Cards")
+    val pagerState = rememberPagerState(pageCount = { tabs.size })
+    val scope = rememberCoroutineScope()
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = WarmWhite,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ) {
-        TabRow(selectedTabIndex = tab, containerColor = WarmWhite, contentColor = Charcoal) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Transactions") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Banks") })
-        }
-        Column(
-            Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp)
-                .navigationBarsPadding()
-                .imePadding()
-        ) {
-            if (tab == 0) {
-                if (d.banks.isEmpty()) {
-                    Text("Link a bank in the Banks tab first.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    TxnForm(null, d.banks, state.categories, state.loading, "Add transaction") { req ->
-                        vm.addTxn(req) { onDismiss() }
+    BackHandler(onBack = onBack)
+
+    Scaffold(
+        containerColor = Cream,
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = { Text("Add") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Charcoal,
+                        titleContentColor = Cream,
+                        navigationIconContentColor = Cream
+                    )
+                )
+                ScrollableTabRow(
+                    selectedTabIndex = pagerState.currentPage,
+                    containerColor = WarmWhite,
+                    contentColor = Charcoal,
+                    edgePadding = 12.dp
+                ) {
+                    tabs.forEachIndexed { index, title ->
+                        Tab(
+                            selected = pagerState.currentPage == index,
+                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                            text = { Text(title, maxLines = 1) }
+                        )
                     }
                 }
-            } else {
-                val available = state.banks.filter { b -> d.banks.none { it.bankId == b.bankId } }
-                BankForm(available, state.loading) { bankId, opening ->
-                    vm.addBank(bankId, opening) { onDismiss() }
+            }
+        }
+    ) { padding ->
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) { page ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp)
+                    .navigationBarsPadding()
+                    .imePadding()
+            ) {
+                when (page) {
+                    0 -> {
+                        if (d.banks.isEmpty()) {
+                            Text("Link a bank in the Banks tab first.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            TxnForm(null, d.banks, state.categories, state.loading, "Add transaction") { req ->
+                                vm.addTxn(req) { onBack() }
+                            }
+                        }
+                    }
+                    1 -> {
+                        val available = state.banks.filter { b -> d.banks.none { it.bankId == b.bankId } }
+                        BankForm(available, state.loading) { bankId, opening ->
+                            vm.addBank(bankId, opening) { onBack() }
+                        }
+                    }
+                    2 -> CategoryManager(state.categories, state.loading, vm)
+                    else -> CardManager(state.cards, state.categories, state.loading, vm)
                 }
             }
         }
@@ -305,14 +361,21 @@ private fun TxnForm(
         }
 
         FieldLabel("Category")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            categories.forEach { c ->
-                FilterChip(
-                    selected = categoryId == c.categoryId,
-                    onClick = { categoryId = c.categoryId },
-                    label = { Text(c.category) },
-                    colors = chipColors()
-                )
+        if (categories.isEmpty()) {
+            Text(
+                "Create a category in the Categories tab first.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                categories.forEach { c ->
+                    FilterChip(
+                        selected = categoryId == c.categoryId,
+                        onClick = { categoryId = c.categoryId },
+                        label = { Text(c.category) },
+                        colors = chipColors()
+                    )
+                }
             }
         }
 
@@ -362,6 +425,219 @@ private fun TxnForm(
             },
             dismissButton = { TextButton(onClick = { showPicker = false }) { Text("Cancel") } }
         ) { DatePicker(state = pickerState) }
+    }
+}
+
+@Composable
+private fun CategoryManager(categories: List<Category>, loading: Boolean, vm: LedgerViewModel) {
+    var newName by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf<Category?>(null) }
+    var deleting by remember { mutableStateOf<Category?>(null) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (categories.isEmpty()) {
+            Text("No categories yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            categories.forEach { category ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(category.category, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                    TextButton(onClick = { editing = category }, enabled = !loading) { Text("Edit") }
+                    TextButton(onClick = { deleting = category }, enabled = !loading) {
+                        Text("Delete", color = DebitRed)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Add category",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+        OutlinedTextField(
+            value = newName,
+            onValueChange = { newName = it },
+            label = { Text("Category name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            enabled = newName.trim().isNotEmpty() && !loading,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                vm.addCategory(newName) { newName = "" }
+            }
+        ) { Text("Create category") }
+    }
+
+    editing?.let { category ->
+        var name by remember(category.categoryId) { mutableStateOf(category.category) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            containerColor = WarmWhite,
+            title = { Text("Edit category") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Category name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = name.trim().isNotEmpty() && !loading,
+                    onClick = { vm.updateCategory(category.categoryId, name) { editing = null } }
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } }
+        )
+    }
+
+    deleting?.let { category ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            containerColor = WarmWhite,
+            title = { Text("Delete ${category.category}?") },
+            text = { Text("This removes the category. Categories used by transactions cannot be deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteCategory(category.categoryId) { deleting = null }
+                }) { Text("Delete", color = DebitRed) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CardManager(cards: List<CardSummary>, categories: List<Category>, loading: Boolean, vm: LedgerViewModel) {
+    var newName by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf(setOf<Long>()) }
+    var editing by remember { mutableStateOf<CardSummary?>(null) }
+    var deleting by remember { mutableStateOf<CardSummary?>(null) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (cards.isEmpty()) {
+            Text("No cards yet. Create one to group categories.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            cards.forEach { card ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(card.card, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                        TextButton(onClick = { editing = card }, enabled = !loading) { Text("Edit") }
+                        TextButton(onClick = { deleting = card }, enabled = !loading) {
+                            Text("Delete", color = DebitRed)
+                        }
+                    }
+                    Text(
+                        card.categories.joinToString { it.category }.ifBlank { "No categories" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text("Add card", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            value = newName,
+            onValueChange = { newName = it },
+            label = { Text("Card name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (categories.isEmpty()) {
+            Text("Create categories first.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            FieldLabel("Categories on this card")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                categories.forEach { category ->
+                    FilterChip(
+                        selected = category.categoryId in selected,
+                        onClick = {
+                            selected = if (category.categoryId in selected) selected - category.categoryId
+                            else selected + category.categoryId
+                        },
+                        label = { Text(category.category) },
+                        colors = chipColors()
+                    )
+                }
+            }
+        }
+        Button(
+            enabled = newName.trim().isNotEmpty() && selected.isNotEmpty() && !loading,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                vm.addCard(newName, selected.toList()) {
+                    newName = ""
+                    selected = emptySet()
+                }
+            }
+        ) { Text("Create card") }
+    }
+
+    editing?.let { card ->
+        var name by remember(card.cardId) { mutableStateOf(card.card) }
+        var ids by remember(card.cardId) { mutableStateOf(card.categories.map { it.categoryId }.toSet()) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            containerColor = WarmWhite,
+            title = { Text("Edit card") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Card name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        categories.forEach { category ->
+                            FilterChip(
+                                selected = category.categoryId in ids,
+                                onClick = {
+                                    ids = if (category.categoryId in ids) ids - category.categoryId
+                                    else ids + category.categoryId
+                                },
+                                label = { Text(category.category) },
+                                colors = chipColors()
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = name.trim().isNotEmpty() && ids.isNotEmpty() && !loading,
+                    onClick = { vm.updateCard(card.cardId, name, ids.toList()) { editing = null } }
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } }
+        )
+    }
+
+    deleting?.let { card ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            containerColor = WarmWhite,
+            title = { Text("Delete ${card.card}?") },
+            text = { Text("This removes the card only. Categories and transactions stay as they are.") },
+            confirmButton = {
+                TextButton(onClick = { vm.deleteCard(card.cardId) { deleting = null } }) {
+                    Text("Delete", color = DebitRed)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+        )
     }
 }
 

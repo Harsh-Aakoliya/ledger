@@ -4,6 +4,7 @@ import com.noviaralabs.ledger.entity.TransactionType;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 public final class Requests {
     private Requests() { }
@@ -17,6 +18,10 @@ public final class Requests {
     public record UpdateBankRequest(@NotNull BigDecimal openingBalance) { }
 
     public record CategoryRequest(@NotBlank @Size(max = 50) String category) { }
+
+    public record CardRequest(
+            @NotBlank @Size(max = 50) String card,
+            @NotEmpty List<@NotNull Long> categoryIds) { }
 
     public record TransactionRequest(
             @NotNull Long bankUserId,

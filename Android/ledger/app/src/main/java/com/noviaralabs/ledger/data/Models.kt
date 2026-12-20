@@ -30,6 +30,37 @@ data class Txn(
 
 data class Dashboard(val user: User, val banks: List<UserBank>, val transactions: List<Txn>)
 
+data class CardSummary(
+    val cardId: Long,
+    val card: String,
+    val categories: List<Category>,
+    val credit: Double,
+    val debit: Double,
+    val net: Double,
+    val transactionCount: Int
+)
+
+data class CardCategoryBreakdown(
+    val categoryId: Long,
+    val category: String,
+    val credit: Double,
+    val debit: Double,
+    val net: Double,
+    val transactionCount: Int
+)
+
+data class CardDetail(
+    val cardId: Long,
+    val card: String,
+    val categories: List<Category>,
+    val credit: Double,
+    val debit: Double,
+    val net: Double,
+    val transactionCount: Int,
+    val breakdown: List<CardCategoryBreakdown>,
+    val transactions: List<Txn>
+)
+
 data class LoginRequest(val mobileNumber: String)
 data class RegisterRequest(val mobileNumber: String, val name: String)
 data class AddBankRequest(val bankId: Long, val openingBalance: Double)
@@ -42,3 +73,5 @@ data class TxnRequest(
     val details: String?,
     val transactionDate: String
 )
+data class CategoryRequest(val category: String)
+data class CardRequest(val card: String, val categoryIds: List<Long>)
