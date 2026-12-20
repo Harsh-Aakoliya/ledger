@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -52,9 +54,12 @@ import com.noviaralabs.ledger.data.UserBank
 import com.noviaralabs.ledger.ui.theme.Charcoal
 import com.noviaralabs.ledger.ui.theme.Cream
 import com.noviaralabs.ledger.ui.theme.CreditGreen
+import com.noviaralabs.ledger.ui.theme.CreditGreenSoft
 import com.noviaralabs.ledger.ui.theme.DebitRed
+import com.noviaralabs.ledger.ui.theme.DebitRedSoft
 import com.noviaralabs.ledger.ui.theme.Sand
 import com.noviaralabs.ledger.ui.theme.WarmWhite
+import java.time.LocalDate
 
 @Composable
 fun HomeScreen(state: UiState, vm: LedgerViewModel) {
@@ -91,7 +96,16 @@ fun HomeScreen(state: UiState, vm: LedgerViewModel) {
 
     Box(Modifier.fillMaxSize().background(Cream)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 112.dp)) {
-            item { Header(d?.user, state.lastUpdated, state.loading, onRefresh = { vm.refresh() }, onLogout = { confirmLogout = true }) }
+            item {
+                Header(
+                    user = d?.user,
+                    lastUpdated = state.lastUpdated,
+                    loading = state.loading,
+                    transactions = d?.transactions.orEmpty(),
+                    onRefresh = { vm.refresh() },
+                    onLogout = { confirmLogout = true }
+                )
+            }
 
             item { SectionTitle("Banks") }
             if (d == null || d.banks.isEmpty()) {
@@ -119,15 +133,8 @@ fun HomeScreen(state: UiState, vm: LedgerViewModel) {
             if (state.cards.isEmpty()) {
                 item { EmptyText("No cards yet. Tap + and open Cards to group categories.") }
             } else {
-                item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(state.cards, key = { it.cardId }) { card ->
-                            InsightCard(card) { cardId = card.cardId }
-                        }
-                    }
+                items(state.cards, key = { "card-${it.cardId}" }) { card ->
+                    InsightCard(card) { cardId = card.cardId }
                 }
             }
 
@@ -172,33 +179,65 @@ private fun Header(
     user: User?,
     lastUpdated: Long?,
     loading: Boolean,
+    transactions: List<Txn>,
     onRefresh: () -> Unit,
     onLogout: () -> Unit
 ) {
-    Row(
+    val today = LocalDate.now()
+    val monthTxns = transactions.filter {
+        val date = LocalDate.parse(it.transactionDate)
+        date.year == today.year && date.month == today.month
+    }
+    val credit = monthTxns.filter { it.isCredit }.sumOf { it.amount }
+    val debit = monthTxns.filter { !it.isCredit }.sumOf { it.amount }
+
+    Column(
         Modifier
             .fillMaxWidth()
-            .background(Charcoal, RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+            .background(Charcoal, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
             .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 20.dp, vertical = 18.dp)
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(user?.name ?: "Ledger", style = MaterialTheme.typography.titleLarge, color = Cream, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Text(user?.mobileNumber ?: "", style = MaterialTheme.typography.bodyMedium, color = Sand)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(user?.name ?: "Ledger", style = MaterialTheme.typography.headlineSmall, color = Cream, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(2.dp))
+                Text(user?.mobileNumber ?: "", style = MaterialTheme.typography.bodyMedium, color = Sand)
+                Text(
+                    if (lastUpdated != null) "Updated ${fmtMillis(lastUpdated)}" else "Not updated",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Sand.copy(alpha = 0.8f)
+                )
+            }
+            IconButton(onClick = onRefresh, enabled = !loading) {
+                if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Sand)
+                else Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Cream)
+            }
+            TextButton(onClick = onLogout) { Text("Log out", color = Sand) }
         }
-        Text(
-            if (lastUpdated != null) "Updated\n${fmtMillis(lastUpdated)}" else "Not updated",
-            style = MaterialTheme.typography.bodySmall,
-            color = Sand,
-            textAlign = TextAlign.End
-        )
-        IconButton(onClick = onRefresh, enabled = !loading) {
-            if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Sand)
-            else Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Cream)
+
+        Spacer(Modifier.height(16.dp))
+        Text("This month", style = MaterialTheme.typography.labelLarge, color = Sand)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MonthStat("Credit", rupees(credit), CreditGreen, Modifier.weight(1f))
+            MonthStat("Debit", rupees(debit), DebitRed, Modifier.weight(1f))
+            MonthStat("Net", rupees(credit - debit), if (credit - debit >= 0) CreditGreen else DebitRed, Modifier.weight(1f))
         }
-        TextButton(onClick = onLogout) { Text("Log out", color = Sand) }
+    }
+}
+
+@Composable
+private fun MonthStat(label: String, value: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Cream.copy(alpha = 0.08f))
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Sand)
+        Spacer(Modifier.height(4.dp))
+        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = color)
     }
 }
 
@@ -219,84 +258,125 @@ private fun EmptyText(text: String) {
 
 @Composable
 private fun InsightCard(card: CardSummary, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
+    val activity = (card.credit + card.debit).coerceAtLeast(0.01)
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = WarmWhite),
-        modifier = Modifier.width(190.dp).clip(shape).clickable(onClick = onClick)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .clip(shape)
+            .clickable(onClick = onClick)
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text(card.card, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                rupees(card.net),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (card.net >= 0) CreditGreen else DebitRed
-            )
-            Spacer(Modifier.height(8.dp))
-            Text("Credit ${rupees(card.credit)}", style = MaterialTheme.typography.bodySmall, color = CreditGreen)
-            Text("Debit ${rupees(card.debit)}", style = MaterialTheme.typography.bodySmall, color = DebitRed)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "${card.categories.size} categories",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(card.card, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "${card.categories.size} categories · ${card.transactionCount} txns",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    rupees(card.net),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (card.net >= 0) CreditGreen else DebitRed
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            SplitBar(card.credit / activity, card.debit / activity)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Text("Credit ${rupees(card.credit)}", color = CreditGreen, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                Text("Debit ${rupees(card.debit)}", color = DebitRed, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
 
 @Composable
 private fun BankCard(bank: UserBank, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = WarmWhite),
-        modifier = Modifier.width(170.dp).clip(shape).clickable(onClick = onClick)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier.width(176.dp).clip(shape).clickable(onClick = onClick)
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(bank.bankName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-            Text(rupees(bank.currentBalance), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Column {
+            Box(Modifier.fillMaxWidth().height(5.dp).background(Sand))
+            Column(Modifier.padding(16.dp)) {
+                Text(bank.bankName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                Text("Balance", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(rupees(bank.currentBalance), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
 
 @Composable
 private fun TxnRow(t: Txn, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
+    val accent = if (t.isCredit) CreditGreen else DebitRed
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = WarmWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(shape)
             .clickable(onClick = onClick)
     ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(if (t.isCredit) CreditGreenSoft else DebitRedSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (t.isCredit) "+" else "−", color = accent, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    signedRupees(t.amount, t.isCredit),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (t.isCredit) CreditGreen else DebitRed
-                )
-                Spacer(Modifier.height(4.dp))
+                Text(t.category, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
                 Text(
                     "${fmtDate(t.transactionDate)} • ${t.bankName}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Surface(color = Sand.copy(alpha = 0.5f), shape = RoundedCornerShape(50)) {
-                Text(
-                    t.category,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
+            Text(
+                signedRupees(t.amount, t.isCredit),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = accent
+            )
+        }
+    }
+}
+
+@Composable
+private fun SplitBar(creditShare: Double, debitShare: Double) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(8.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Sand.copy(alpha = 0.35f))
+    ) {
+        if (creditShare > 0) {
+            Box(Modifier.weight(creditShare.toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(CreditGreen))
+        }
+        if (debitShare > 0) {
+            Box(Modifier.weight(debitShare.toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(DebitRed))
         }
     }
 }

@@ -48,10 +48,13 @@ import com.noviaralabs.ledger.data.Txn
 import com.noviaralabs.ledger.ui.theme.Charcoal
 import com.noviaralabs.ledger.ui.theme.Cream
 import com.noviaralabs.ledger.ui.theme.CreditGreen
+import com.noviaralabs.ledger.ui.theme.CreditGreenSoft
 import com.noviaralabs.ledger.ui.theme.DebitRed
+import com.noviaralabs.ledger.ui.theme.DebitRedSoft
 import com.noviaralabs.ledger.ui.theme.Sand
 import com.noviaralabs.ledger.ui.theme.WarmWhite
-import kotlin.math.max
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,13 +108,33 @@ fun CardDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Charcoal),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Column(Modifier.padding(18.dp)) {
+                        Text("Net", color = Sand, style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            rupees(detail.net),
+                            color = Cream,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "${detail.transactionCount} transactions · ${detail.categories.size} categories",
+                            color = Sand,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
                 SummaryRow(detail)
                 Text("Categories", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 if (detail.breakdown.isEmpty()) {
                     Text("No categories on this card.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    val peak = detail.breakdown.maxOf { it.credit + it.debit }.coerceAtLeast(0.01)
-                    detail.breakdown.forEach { CategoryBreakdownRow(it, peak) }
+                    detail.breakdown.forEach { CategoryBreakdownRow(it) }
                 }
 
                 Text("Transactions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -148,33 +171,40 @@ private fun SummaryTile(label: String, value: String, color: androidx.compose.ui
 }
 
 @Composable
-private fun CategoryBreakdownRow(row: CardCategoryBreakdown, peak: Double) {
-    val activity = row.credit + row.debit
-    val fraction = (activity / peak).toFloat().coerceIn(0f, 1f)
-    Card(colors = CardDefaults.cardColors(containerColor = WarmWhite), shape = RoundedCornerShape(14.dp)) {
+private fun CategoryBreakdownRow(row: CardCategoryBreakdown) {
+    val activity = (row.credit + row.debit).coerceAtLeast(0.01)
+    Card(
+        colors = CardDefaults.cardColors(containerColor = WarmWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = RoundedCornerShape(16.dp)
+    ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(row.category, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                Text("${row.transactionCount} txns", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    rupees(row.net),
+                    fontWeight = FontWeight.Bold,
+                    color = if (row.net >= 0) CreditGreen else DebitRed
+                )
             }
-            Box(
+            Row(
                 Modifier
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Sand.copy(alpha = 0.45f))
+                    .background(Sand.copy(alpha = 0.35f))
             ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(max(fraction, if (activity > 0) 0.04f else 0f))
-                        .fillMaxHeight()
-                        .background(Charcoal)
-                )
+                if (row.credit > 0) {
+                    Box(Modifier.weight((row.credit / activity).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(CreditGreen))
+                }
+                if (row.debit > 0) {
+                    Box(Modifier.weight((row.debit / activity).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(DebitRed))
+                }
             }
             Row(Modifier.fillMaxWidth()) {
                 Text("Credit ${rupees(row.credit)}", color = CreditGreen, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                 Text("Debit ${rupees(row.debit)}", color = DebitRed, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                Text("Net ${rupees(row.net)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                Text("${row.transactionCount} txns", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -182,30 +212,34 @@ private fun CategoryBreakdownRow(row: CardCategoryBreakdown, peak: Double) {
 
 @Composable
 private fun CardTxnRow(t: Txn, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
+    val accent = if (t.isCredit) CreditGreen else DebitRed
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = WarmWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick)
     ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(if (t.isCredit) CreditGreenSoft else DebitRedSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (t.isCredit) "+" else "−", color = accent, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    signedRupees(t.amount, t.isCredit),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (t.isCredit) CreditGreen else DebitRed
-                )
-                Spacer(Modifier.height(4.dp))
+                Text(t.category, fontWeight = FontWeight.SemiBold)
                 Text(
                     "${fmtDate(t.transactionDate)} • ${t.bankName}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Surface(color = Sand.copy(alpha = 0.5f), shape = RoundedCornerShape(50)) {
-                Text(t.category, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-            }
+            Text(signedRupees(t.amount, t.isCredit), fontWeight = FontWeight.Bold, color = accent)
         }
     }
 }

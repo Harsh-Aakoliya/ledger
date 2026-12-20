@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -69,10 +70,17 @@ fun LoginScreen(state: UiState, vm: LedgerViewModel) {
     LaunchedEffect(Unit) { if (number.isBlank()) pickNumber() }
 
     Column(Modifier.fillMaxSize().background(Cream)) {
-        Box(Modifier.fillMaxWidth().background(Charcoal).statusBarsPadding().padding(24.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(Charcoal, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                .statusBarsPadding()
+                .padding(24.dp)
+        ) {
             Column {
                 Text("Ledger", style = MaterialTheme.typography.headlineMedium, color = Cream, fontWeight = FontWeight.Bold)
-                Text("Your banks and transactions, in one place", color = Sand, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(6.dp))
+                Text("Banks, cards, and transactions in one place", color = Sand, style = MaterialTheme.typography.bodyMedium)
             }
         }
 
@@ -96,7 +104,8 @@ fun LoginScreen(state: UiState, vm: LedgerViewModel) {
             Button(
                 onClick = { vm.login(number) },
                 enabled = number.isNotBlank() && !state.loading,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(14.dp)
             ) {
                 if (state.loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Cream)
                 else Text("Login")

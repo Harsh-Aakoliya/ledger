@@ -13,6 +13,8 @@ val Taupe = Color(0xFF777168)      // secondary text, labels, metadata
 
 val CreditGreen = Color(0xFF2E7D32)
 val DebitRed = Color(0xFFC62828)
+val CreditGreenSoft = Color(0xFFE5F2E6)
+val DebitRedSoft = Color(0xFFF8E6E6)
 
 private val scheme = lightColorScheme(
     primary = Charcoal,
@@ -41,5 +43,5 @@ private val scheme = lightColorScheme(
 
 @Composable
 fun LedgerTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme, typography = Typography, content = content)
 }

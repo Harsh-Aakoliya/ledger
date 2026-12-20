@@ -1,4 +1,4 @@
--- Run once in the NeonDB SQL editor. Banks are seeded by you.
+-- Reference schema. The backend applies db/migration on startup, so this file is optional.
 -- Categories are created by each user from the app.
 
 CREATE TABLE banks (

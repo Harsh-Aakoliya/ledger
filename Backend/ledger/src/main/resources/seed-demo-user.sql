@@ -5,7 +5,7 @@
 --   9000000001  Demo User     full data
 --   9000000002  Empty User    no banks, categories, cards, or transactions
 --
--- Requires migrate-user-categories.sql and migrate-cards.sql to already be applied.
+-- Requires schema.sql to already be applied.
 
 BEGIN;
 
